@@ -26,11 +26,14 @@ type NativePathIndex = {
   hashIds: Set<string>
   segments: Set<string>
   basenames: string[]
+  // Streamed paths are matched in place so a huge history adds no copied names.
+  streamedPaths: string[]
 }
 
 function nativeSearchableCoverage(
   nativeDiscoveries: readonly SessionFileDiscovery[],
-  limitPerAgent: number
+  limitPerAgent: number,
+  streamedPaths: ReadonlyMap<string, readonly string[]> = new Map()
 ): {
   indexByAgent: Map<AiVaultAgent, NativePathIndex>
   exhaustiveByAgent: Map<AiVaultAgent, boolean>
@@ -38,33 +41,23 @@ function nativeSearchableCoverage(
   const indexByAgent = new Map<AiVaultAgent, NativePathIndex>()
   const exhaustiveByAgent = new Map<AiVaultAgent, boolean>()
   const unlimited = !Number.isFinite(limitPerAgent)
-  for (const discovery of nativeDiscoveries) {
-    const index = indexByAgent.get(discovery.agent) ?? {
-      hashIds: new Set<string>(),
-      segments: new Set<string>(),
-      basenames: []
+  const indexFor = (agent: AiVaultAgent): NativePathIndex => {
+    let index = indexByAgent.get(agent)
+    if (!index) {
+      index = { hashIds: new Set(), segments: new Set(), basenames: [], streamedPaths: [] }
+      indexByAgent.set(agent, index)
     }
+    return index
+  }
+  for (const discovery of nativeDiscoveries) {
+    const index = indexFor(discovery.agent)
     for (const file of [...discovery.files, ...(discovery.scopeFiles ?? [])]) {
       // Cursor ACP store.db rows have no searchable text; Orca's journal supplies it.
       if (discovery.agent === 'cursor' && isCursorAcpSessionStorePath(file.path)) {
         continue
       }
-      const hashAt = file.path.lastIndexOf('#')
-      if (hashAt !== -1 && hashAt < file.path.length - 1) {
-        index.hashIds.add(file.path.slice(hashAt + 1))
-      } else {
-        const name = basename(file.path)
-        index.basenames.push(name)
-        const dotAt = name.lastIndexOf('.')
-        index.segments.add(dotAt > 0 ? name.slice(0, dotAt) : name)
-        for (const segment of file.path.split(/[\\/]/)) {
-          if (segment) {
-            index.segments.add(segment)
-          }
-        }
-      }
+      addNativePath(index, file.path)
     }
-    indexByAgent.set(discovery.agent, index)
     const exhausted =
       unlimited || (discovery.files.length < limitPerAgent && !discovery.scopeFiles?.length)
     exhaustiveByAgent.set(
@@ -72,7 +65,51 @@ function nativeSearchableCoverage(
       (exhaustiveByAgent.get(discovery.agent) ?? true) && exhausted
     )
   }
+  for (const [agent, paths] of streamedPaths) {
+    const index = indexFor(agent as AiVaultAgent)
+    for (const path of paths) {
+      addStreamedNativePath(index, path)
+    }
+  }
   return { indexByAgent, exhaustiveByAgent }
+}
+
+function addNativePath(index: NativePathIndex, path: string): void {
+  const hashAt = path.lastIndexOf('#')
+  if (hashAt !== -1 && hashAt < path.length - 1) {
+    index.hashIds.add(path.slice(hashAt + 1))
+    return
+  }
+  const name = basename(path)
+  index.basenames.push(name)
+  const dotAt = name.lastIndexOf('.')
+  index.segments.add(dotAt > 0 ? name.slice(0, dotAt) : name)
+  for (const segment of path.split(/[\\/]/)) {
+    if (segment) {
+      index.segments.add(segment)
+    }
+  }
+}
+
+// A file-name segment or stem match is also a basename substring match, so only folders need segments.
+function addStreamedNativePath(index: NativePathIndex, path: string): void {
+  const hashAt = path.lastIndexOf('#')
+  if (hashAt !== -1 && hashAt < path.length - 1) {
+    index.hashIds.add(path.slice(hashAt + 1))
+    return
+  }
+  index.streamedPaths.push(path)
+  const folders = path.slice(0, basenameStart(path)).split(/[\\/]/)
+  for (const segment of folders) {
+    if (segment) {
+      index.segments.add(segment)
+    }
+  }
+}
+
+function basenameStart(path: string): number {
+  const posix = path.lastIndexOf('/')
+  return Math.max(posix, process.platform === 'win32' ? path.lastIndexOf('\\') : -1) + 1
 }
 
 function nativePathsCoverSession(
@@ -85,7 +122,10 @@ function nativePathsCoverSession(
   if (index.hashIds.has(nativeId) || index.segments.has(nativeId)) {
     return true
   }
-  return index.basenames.some((name) => name.includes(nativeId))
+  return (
+    index.basenames.some((name) => name.includes(nativeId)) ||
+    index.streamedPaths.some((path) => path.includes(nativeId, basenameStart(path)))
+  )
 }
 
 /** Discover local journal-backed chats lacking a searchable native transcript, without reading bodies. */
@@ -93,7 +133,9 @@ export async function orcaJournalDiscoveries(
   options: AiVaultScanOptions,
   limitPerAgent: number,
   issues: AiVaultScanIssue[],
-  nativeDiscoveries: readonly SessionFileDiscovery[]
+  nativeDiscoveries: readonly SessionFileDiscovery[],
+  // Files an Unlimited scan streamed out of discovery instead of listing.
+  streamedPaths?: ReadonlyMap<string, readonly string[]>
 ): Promise<SessionFileDiscovery[]> {
   const dbPath = options.orcaJournalDbPath
   if (!dbPath) {
@@ -118,7 +160,8 @@ export async function orcaJournalDiscoveries(
   }
   const { indexByAgent, exhaustiveByAgent } = nativeSearchableCoverage(
     nativeDiscoveries,
-    limitPerAgent
+    limitPerAgent,
+    streamedPaths
   )
   const scoped = (options.scopePaths?.length ?? 0) > 0
   const inScope = scoped ? createAiVaultScopeCwdMatcher(options.scopePaths ?? []) : null
