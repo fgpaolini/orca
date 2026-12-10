@@ -2,7 +2,7 @@ import React, { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { useWslMoveDialogStore } from './wsl-move-dialog-store'
-import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
+import { collectWslMovePaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -45,10 +45,8 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   useEffect(
     () =>
       window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
-        void window.api.wslMove.answerOrchestratorSleptPanes(
-          requestId,
-          collectWslMoveSleptPaneBindings(useAppStore.getState())
-        )
+        const { sleptPanes, attachedPanes } = collectWslMovePaneBindings(useAppStore.getState())
+        void window.api.wslMove.answerOrchestratorSleptPanes(requestId, sleptPanes, attachedPanes)
       }),
     []
   )

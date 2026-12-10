@@ -2,6 +2,7 @@
  * What the WSL move driver needs from the rest of the app, as ports, so the whole run is testable
  * with fakes and the production wiring stays in one place (wsl-move-driver-wiring).
  */
+import type { WslMoveLiveSessionIds } from '../quiescence/wsl-move-restored-panes'
 import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
@@ -98,6 +99,8 @@ export type WslMoveDriverDeps = {
   isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
   gateInputs: (scope: WslMoveTerminalScope) => Promise<WslMoveGateInputs>
+  /** The daemon's live sessions among these; without it a restored pane main hasn't attached waits. */
+  liveSessionIds?: WslMoveLiveSessionIds
   /** The panes the scope's live terminals belong to; read before Sleep ends their sessions. */
   listPanes: (scope: WslMoveTerminalScope) => readonly WslMoveRestoreHintPane[]
   /**

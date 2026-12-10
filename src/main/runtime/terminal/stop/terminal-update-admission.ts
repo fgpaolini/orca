@@ -24,7 +24,9 @@ const SPAWN_SETTLE_MS = 10_000
 type ListLiveSessionIds = (sessionIds: readonly string[]) => Promise<readonly string[] | null>
 
 // Lazy: the daemon modules' xterm polyfill defines a global `window` on import.
-async function listLiveDaemonSessionIds(sessionIds: readonly string[]): Promise<string[] | null> {
+export async function listLiveDaemonSessionIds(
+  sessionIds: readonly string[]
+): Promise<string[] | null> {
   const { listLiveDaemonPtyIds } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
   return listLiveDaemonPtyIds(sessionIds)

@@ -22,6 +22,16 @@ const WslMoveRequestSchema = lazyZodSchema(() =>
       )
       .max(10_000)
       .optional(),
+    attachedPanes: z
+      .array(
+        z.object({
+          paneKey: z.string().min(1).max(1_024),
+          sessionId: z.string().min(1).max(1_024),
+          workspaceId: z.string().min(1).max(1_024)
+        })
+      )
+      .max(10_000)
+      .optional(),
     mappedDrives: WslMappedDrivesSchema.optional(),
     previewMoving: z.object({ repoIds: Ids, folderWorkspaceIds: Ids }).optional()
   })

@@ -167,18 +167,18 @@ function createOrchestrator(
     preview: async (distro, userAsked) =>
       previewWslMove(
         driverDeps(),
-        { distro, sleptPanes: await requestSleptPanes() },
+        { distro, ...(await requestSleptPanes()) },
         { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
       ),
     start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
-      const sleptPanes = await requestSleptPanes()
+      const panes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
       }
       await prepare?.()
       return runTrackedWslMove(driverDeps(), initiator, (deps) =>
-        moveProjectsToWslHost(deps, { distro, sleptPanes, ...fromPreview })
+        moveProjectsToWslHost(deps, { distro, ...panes, ...fromPreview })
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
@@ -280,7 +280,11 @@ export function registerWslMoveOrchestrator(
       ) {
         return
       }
-      answerWslMoveSleptPanes(request.requestId, request.sleptPanes)
+      answerWslMoveSleptPanes(
+        request.requestId,
+        request.sleptPanes,
+        'attachedPanes' in request ? request.attachedPanes : undefined
+      )
     }
   )
   // Dark: nothing is constructed or read while the gate is closed.

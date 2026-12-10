@@ -68,7 +68,8 @@ export type WslMoveApi = {
   onOrchestratorSleptPanesRequest: (listener: (requestId: string) => void) => () => void
   answerOrchestratorSleptPanes: (
     requestId: string,
-    sleptPanes: NonNullable<WslMoveRequest['sleptPanes']>
+    sleptPanes: NonNullable<WslMoveRequest['sleptPanes']>,
+    attachedPanes?: NonNullable<WslMoveRequest['attachedPanes']>
   ) => Promise<void>
 }
 
@@ -112,6 +113,10 @@ export const wslMoveApi: WslMoveApi = {
     return () =>
       ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
   },
-  answerOrchestratorSleptPanes: (requestId, sleptPanes) =>
-    ipcRenderer.invoke('wslMoveOrchestrator:answerSleptPanes', { requestId, sleptPanes })
+  answerOrchestratorSleptPanes: (requestId, sleptPanes, attachedPanes) =>
+    ipcRenderer.invoke('wslMoveOrchestrator:answerSleptPanes', {
+      requestId,
+      sleptPanes,
+      attachedPanes
+    })
 }

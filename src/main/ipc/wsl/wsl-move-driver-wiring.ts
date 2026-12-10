@@ -3,6 +3,7 @@
  * server's agent status, the daemon, the window and the distro's WSL host. Built per call, and only
  * after the internal WSL hosts gate is checked.
  */
+import { listLiveDaemonSessionIds } from '../../runtime/terminal/stop/terminal-update-admission'
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import {
@@ -169,6 +170,7 @@ export function createWslMoveDriverDeps(
     exportManifest: (request) => exportWslMoveManifest(store, request),
     ...wslMoveMappedDrivePorts(),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
+    liveSessionIds: listLiveDaemonSessionIds,
     listPanes: (scope) => listWslMovePanes(facts, scope),
     ...(process.platform === 'win32' ? { shellCwds: readWslMovePaneShellCwds } : {}),
     sleptSessionPanes: (workspaceIds, reported) =>

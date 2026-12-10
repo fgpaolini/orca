@@ -16,7 +16,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { useAppStore } from '@/store/index'
-import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
+import { collectWslMovePaneBindings } from './wsl-move-slept-pane-bindings'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 
 /** Projects listed with a checkbox; from main's whole-distro preview, or the catalog fallback. */
@@ -119,7 +119,7 @@ async function previewOf(request: WslMoveRequest): Promise<WslMovePreview> {
   try {
     return await window.api.wslMove.preview({
       ...request,
-      sleptPanes: collectWslMoveSleptPaneBindings(useAppStore.getState())
+      ...collectWslMovePaneBindings(useAppStore.getState())
     })
   } catch (error) {
     console.warn('[wsl-move] Preview failed:', error)
@@ -256,7 +256,7 @@ export async function startWslMove(): Promise<void> {
   try {
     result = await window.api.wslMove.start({
       ...requestOf(distro, selected),
-      sleptPanes: collectWslMoveSleptPaneBindings(useAppStore.getState()),
+      ...collectWslMovePaneBindings(useAppStore.getState()),
       ...fromPreview
     })
   } catch (error) {

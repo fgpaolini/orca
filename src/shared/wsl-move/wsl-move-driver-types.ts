@@ -14,6 +14,12 @@ export type WslMoveRequest = {
   folderWorkspaceIds?: string[]
   /** The window's bindings of panes with no live terminal: main retires a slept pane's on Sleep. */
   sleptPanes?: { paneKey: string; sessionId: string }[]
+  /**
+   * The window's panes bound to a session it counts as running, with their workspace. Right after a
+   * launch the window binds restored sessions before main attaches them, so main's own list misses
+   * them: one the daemon still runs blocks the move until main sees it.
+   */
+  attachedPanes?: { paneKey: string; sessionId: string; workspaceId: string }[]
   /** At start: the preview's `mappedDrives`; main refuses if the drives map elsewhere now. */
   mappedDrives?: WslMappedDrive[]
   /** At start: what the preview showed moving; any of it the start leaves is reported. */

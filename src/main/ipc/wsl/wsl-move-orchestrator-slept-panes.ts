@@ -62,12 +62,15 @@ export function waitForWslMoveSleptPanesAnswerer(
   })
 }
 
-type SleptPanes = NonNullable<WslMoveRequest['sleptPanes']>
+type WindowPanes = Required<Pick<WslMoveRequest, 'sleptPanes' | 'attachedPanes'>>
 
-const sleptPaneRequests = new Map<string, (panes: SleptPanes | null) => void>()
+const sleptPaneRequests = new Map<string, (panes: WindowPanes | null) => void>()
 
-/** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
-export async function requestSleptPanes(): Promise<SleptPanes> {
+/**
+ * The window's slept-pane bindings, which only it knows (a move without them misses their
+ * history), and the panes it binds to running sessions (see `WslMoveRequest.attachedPanes`).
+ */
+export async function requestSleptPanes(): Promise<WindowPanes> {
   const window = getTrustedUIRendererWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     throw new Error('wsl_move_window_unavailable')
@@ -77,9 +80,9 @@ export async function requestSleptPanes(): Promise<SleptPanes> {
     throw new Error('wsl_move_window_unavailable')
   }
   const requestId = randomUUID()
-  return new Promise<SleptPanes>((resolve, reject) => {
+  return new Promise<WindowPanes>((resolve, reject) => {
     const timer = setTimeout(() => answer(null), SLEPT_PANES_TIMEOUT_MS)
-    function answer(panes: SleptPanes | null): void {
+    function answer(panes: WindowPanes | null): void {
       clearTimeout(timer)
       sleptPaneRequests.delete(requestId)
       if (panes) {
@@ -93,28 +96,49 @@ export async function requestSleptPanes(): Promise<SleptPanes> {
   })
 }
 
-function parseSleptPanes(value: unknown): SleptPanes | null {
+type Binding = { paneKey: string; sessionId: string; workspaceId?: string }
+
+function parseBindings(value: unknown, withWorkspace: boolean): Binding[] | null {
   if (!Array.isArray(value)) {
     return null
   }
-  const panes: SleptPanes = []
+  const parsed: Binding[] = []
   for (const entry of value) {
-    if (
-      typeof entry !== 'object' ||
-      entry === null ||
-      !('paneKey' in entry) ||
-      !('sessionId' in entry) ||
-      typeof entry.paneKey !== 'string' ||
-      typeof entry.sessionId !== 'string'
-    ) {
+    if (typeof entry !== 'object' || entry === null) {
       return null
     }
-    panes.push({ paneKey: entry.paneKey, sessionId: entry.sessionId })
+    const paneKey: unknown = Reflect.get(entry, 'paneKey')
+    const sessionId: unknown = Reflect.get(entry, 'sessionId')
+    const workspaceId: unknown = Reflect.get(entry, 'workspaceId')
+    if (typeof paneKey !== 'string' || typeof sessionId !== 'string') {
+      return null
+    }
+    if (!withWorkspace) {
+      parsed.push({ paneKey, sessionId })
+    } else if (typeof workspaceId === 'string') {
+      parsed.push({ paneKey, sessionId, workspaceId })
+    } else {
+      return null
+    }
   }
-  return panes
+  return parsed
+}
+
+function attachedOf(rows: Binding[]): WindowPanes['attachedPanes'] {
+  return rows.flatMap(({ paneKey, sessionId, workspaceId }) =>
+    workspaceId ? [{ paneKey, sessionId, workspaceId }] : []
+  )
 }
 
 /** The window's answer; an unparseable one fails the request rather than move without panes. */
-export function answerWslMoveSleptPanes(requestId: string, value: unknown): void {
-  sleptPaneRequests.get(requestId)?.(parseSleptPanes(value))
+export function answerWslMoveSleptPanes(
+  requestId: string,
+  sleptPanes: unknown,
+  attachedPanes: unknown
+): void {
+  const slept = parseBindings(sleptPanes, false)
+  const attached = parseBindings(attachedPanes, true)
+  sleptPaneRequests.get(requestId)?.(
+    slept && attached ? { sleptPanes: slept, attachedPanes: attachedOf(attached) } : null
+  )
 }

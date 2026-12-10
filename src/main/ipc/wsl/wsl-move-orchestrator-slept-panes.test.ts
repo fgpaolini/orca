@@ -20,9 +20,9 @@ const navigate = (isMainFrame: boolean, isSameDocument: boolean) =>
   contents.emit('did-start-navigation', { isMainFrame, isSameDocument })
 
 /** Answers the request the window was sent, as the renderer does. */
-function answerSent(panes: unknown): void {
+function answerSent(panes: unknown, attached: unknown = []): void {
   const requestId = contents.send.mock.calls.at(-1)?.[1].requestId ?? ''
-  sleptPanes.answerWslMoveSleptPanes(requestId, panes)
+  sleptPanes.answerWslMoveSleptPanes(requestId, panes, attached)
 }
 
 describe("asking the window for a move's slept panes", () => {
@@ -48,8 +48,14 @@ describe("asking the window for a move's slept panes", () => {
     expect(contents.send).not.toHaveBeenCalled()
     sleptPanes.noteWslMoveSleptPanesAnswerer(contents)
     await vi.waitFor(() => expect(contents.send).toHaveBeenCalledTimes(1))
-    answerSent([{ paneKey: 'tab:1', sessionId: 's1' }])
-    await expect(asked).resolves.toEqual([{ paneKey: 'tab:1', sessionId: 's1' }])
+    answerSent(
+      [{ paneKey: 'tab:1', sessionId: 's1' }],
+      [{ paneKey: 'tab:2', sessionId: 's2', workspaceId: 'wt-1' }]
+    )
+    await expect(asked).resolves.toEqual({
+      sleptPanes: [{ paneKey: 'tab:1', sessionId: 's1' }],
+      attachedPanes: [{ paneKey: 'tab:2', sessionId: 's2', workspaceId: 'wt-1' }]
+    })
   })
 
   it('keeps asking a window whose subframes or in-page links navigate', async () => {
@@ -59,7 +65,16 @@ describe("asking the window for a move's slept panes", () => {
     const asked = sleptPanes.requestSleptPanes()
     await vi.waitFor(() => expect(contents.send).toHaveBeenCalledTimes(1))
     answerSent([])
-    await expect(asked).resolves.toEqual([])
+    await expect(asked).resolves.toEqual({ sleptPanes: [], attachedPanes: [] })
+  })
+
+  // Without the running panes main can't tell a restored session it hasn't attached yet.
+  it('fails an answer without the attached panes rather than move without them', async () => {
+    sleptPanes.noteWslMoveSleptPanesAnswerer(contents)
+    const asked = sleptPanes.requestSleptPanes()
+    await vi.waitFor(() => expect(contents.send).toHaveBeenCalledTimes(1))
+    answerSent([], null)
+    await expect(asked).rejects.toThrow('wsl_move_window_unavailable')
   })
 
   it('gives up as a window that cannot answer when no page subscribes in time', async () => {
